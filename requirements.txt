@@ -1,0 +1,8 @@
+pydantic-ai
+fastapi
+uvicorn
+httpx
+python-dotenv
+markdown-it-py
+Pillow
+tzdata; sys_platform == "win32"

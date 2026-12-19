@@ -1,0 +1,5 @@
+# Código — Mantém segredos, ambiente virtual e cache fora do Git.
+.env
+.venv/
+__pycache__/
+historico/

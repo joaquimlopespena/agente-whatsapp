@@ -1,0 +1,6 @@
+.env*
+.venv/
+.git/
+historico/
+**/__pycache__/
+**/*.pyc

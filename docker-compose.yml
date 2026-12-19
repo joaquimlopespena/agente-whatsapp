@@ -1,0 +1,49 @@
+services:
+  agente:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      MODELO_MIDIA: ${MODELO_MIDIA:-gpt-6-luna}
+      WAHA_URL: http://waha:3000
+      WAHA_API_KEY: ${WAHA_API_KEY}
+      BUFFER_SEGUNDOS: ${BUFFER_SEGUNDOS:-2}
+    volumes:
+      - ./historico:/app/historico
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./app
+          target: /app/app
+          initial_sync: true
+        - action: sync+restart
+          path: ./prompts
+          target: /app/prompts
+          initial_sync: true
+        - action: sync+restart
+          path: ./chat.py
+          target: /app/chat.py
+          initial_sync: true
+        - action: rebuild
+          path: ./requirements.txt
+        - action: rebuild
+          path: ./Dockerfile
+
+  waha:
+    image: devlikeapro/waha
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      WAHA_API_KEY: ${WAHA_API_KEY}
+      WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME}
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
+      WHATSAPP_HOOK_URL: http://host.docker.internal:8000/webhook
+      WHATSAPP_HOOK_EVENTS: message
+    volumes:
+      - waha_sessions:/app/.sessions
+
+volumes:
+  waha_sessions:
