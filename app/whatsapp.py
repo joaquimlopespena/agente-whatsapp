@@ -1,11 +1,57 @@
 import asyncio
 import logging
+import re
+from urllib.parse import quote
 
 import httpx
 
-from app.config import WAHA_API_KEY, WAHA_URL
+from app.config import NUMERO_RESPONSAVEL, WAHA_API_KEY, WAHA_URL
 
 logger = logging.getLogger(__name__)
+
+
+class ResponsavelIndisponivel(ValueError):
+    pass
+
+
+async def _consultar(rota: str, **params: str) -> dict:
+    async with httpx.AsyncClient(timeout=10) as cliente:
+        resposta = await cliente.get(
+            f"{WAHA_URL}/api/{rota}", headers={"X-Api-Key": WAHA_API_KEY}, params=params
+        )
+        resposta.raise_for_status()
+        dados = resposta.json()
+        if not isinstance(dados, dict):
+            raise ValueError("Resposta inválida do WAHA")
+        return dados
+
+
+async def id_responsavel(sessao: str) -> str:
+    if NUMERO_RESPONSAVEL.endswith(("@lid", "@c.us")):
+        return NUMERO_RESPONSAVEL
+    telefone = re.sub(r"[+()\s-]", "", NUMERO_RESPONSAVEL)
+    if not telefone.isdigit():
+        raise ResponsavelIndisponivel("NUMERO_RESPONSAVEL ausente ou inválido")
+    dados = await _consultar("contacts/check-exists", phone=telefone, session=sessao)
+    chat_id = dados.get("chatId")
+    if dados.get("numberExists") is False:
+        raise ResponsavelIndisponivel("O WhatsApp não encontrou o número de NUMERO_RESPONSAVEL")
+    if not isinstance(chat_id, str) or not chat_id:
+        raise ResponsavelIndisponivel("O WAHA não retornou o chatId do responsável")
+    return chat_id
+
+
+async def numero_cliente(contato: str, sessao: str) -> str:
+    if not contato.endswith("@lid"):
+        return contato.removesuffix("@c.us")
+    try:
+        dados = await _consultar(f"{quote(sessao, safe='')}/lids/{quote(contato, safe='')}")
+        numero = dados.get("pn")
+        if isinstance(numero, str) and numero:
+            return numero.removesuffix("@c.us")
+    except (httpx.HTTPError, ValueError):
+        logger.warning("Não foi possível consultar o telefone do cliente pelo LID")
+    return contato
 
 
 async def _post(rota: str, chat_id: str, sessao: str, **dados: str) -> None:

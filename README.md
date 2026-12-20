@@ -18,8 +18,8 @@ A identidade, o tom e as regras de atendimento da assistente "Duda" são definid
 
 ## Como funciona
 
-1. O WAHA recebe uma mensagem do WhatsApp e envia um evento `message` para `POST /webhook`.
-2. A API FastAPI valida o evento e ignora mensagens próprias, grupos e eventos sem conteúdo.
+1. O WAHA envia o evento `message.any` para `POST /webhook`.
+2. A API distingue mensagens do cliente, da equipe pelo celular e da Duda pela API.
 3. Textos são enviados diretamente para o lote de mensagens do contato.
 4. Áudios são baixados do WAHA e transcritos pela API de áudio da OpenAI.
 5. Imagens são baixadas, validadas e descritas pela API da OpenAI.
@@ -65,6 +65,7 @@ flowchart LR
 | [prompts/system_prompt.md](prompts/system_prompt.md) | Define a identidade, o tom e as regras da assistente. |
 | [chat.py](chat.py) | Cliente local de terminal para testes sem o WhatsApp. |
 | [docker-compose.yml](docker-compose.yml) | Inicializa o agente e o WAHA. |
+| [docker-compose.vps.yml](docker-compose.vps.yml) | Herda a configuração principal e envia o webhook pela rede interna do Compose na VPS. |
 | [docker-compose.override.yml](docker-compose.override.yml) | Ajusta a porta do painel WAHA e mantém o gerenciamento local em `127.0.0.1`. |
 
 ## Pré-requisitos
@@ -104,6 +105,7 @@ Preencha o arquivo `.env`:
 | `WAHA_DASHBOARD_USERNAME` | Não | Usuário do painel do WAHA. |
 | `WAHA_DASHBOARD_PASSWORD` | Não | Senha do painel do WAHA. |
 | `BUFFER_SEGUNDOS` | Não | Tempo de espera para agrupar mensagens. Padrão: `2`. |
+| `PAUSA_MINUTOS` | Não | Minutos desde a última mensagem da equipe ou o início da pausa. Padrão: `120`. |
 
 Não envie `.env` ou o conteúdo das chaves para o repositório.
 
@@ -243,7 +245,9 @@ São aceitas imagens JPEG, PNG, WEBP e GIF não animadas, com até 25 megapixels
 
 ### Histórico
 
-Cada contato gera um arquivo JSON em `historico/`. O histórico mantém até 20 mensagens Pydantic AI e é recortado a partir da mensagem inicial do usuário.
+Cada contato tem até 20 mensagens em `historico/`. Quando a equipe escreve pelo celular, a Duda pausa e registra a mensagem com a marca `[atendente humano]`. As mensagens do cliente continuam no histórico durante a pausa.
+
+Um 👍 sozinho, com qualquer tom de pele, encerra a pausa sem entrar no histórico. A Duda só responde na próxima mensagem do cliente. Se a equipe não enviar o joinha, a primeira mensagem do cliente após `PAUSA_MINUTOS` retoma o atendimento. No terminal, use `/equipe <texto>` e `/equipe 👍` para simular essas ações.
 
 ## Endpoint
 
@@ -253,7 +257,7 @@ Corpo esperado do WAHA:
 
 ```json
 {
-  "event": "message",
+  "event": "message.any",
   "session": "default",
   "payload": {
     "from": "5511999999999@c.us",
@@ -273,7 +277,7 @@ A resposta padrão é:
 }
 ```
 
-Mensagens de grupos, status, mensagens enviadas pela própria conta e eventos diferentes de `message` são ignorados.
+Grupos, status e listas de transmissão são ignorados. Para mensagens com `fromMe: true`, o contato vem de `to`. Só entram no histórico as enviadas pelo celular (`source: app`). As da Duda (`source: api`) já estão registradas.
 
 ## Personalização
 
@@ -304,7 +308,7 @@ Para uma implantação pública, coloque o webhook atrás de HTTPS e faça o con
 ### O webhook não recebe mensagens
 
 - Confirme que o WAHA está ativo em `127.0.0.1:3000`.
-- Confirme `WHATSAPP_HOOK_URL` e `WHATSAPP_HOOK_EVENTS=message`.
+- Confirme `WHATSAPP_HOOK_URL` e `WHATSAPP_HOOK_EVENTS=message.any`. Assine apenas esse evento para evitar duplicatas.
 - Confirme que a sessão do WhatsApp está conectada.
 - Verifique os logs de ambos os contêineres.
 

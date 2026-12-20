@@ -1,0 +1,15 @@
+services:
+  agente:
+    extends:
+      file: docker-compose.yml
+      service: agente
+
+  waha:
+    extends:
+      file: docker-compose.yml
+      service: waha
+    environment:
+      WHATSAPP_HOOK_URL: http://agente:8000/webhook
+
+volumes:
+  waha_sessions:

@@ -2,8 +2,8 @@ import os
 
 os.environ["PYDANTIC_AI_NO_BANNER"] = "1"
 
-from app.agent import agent
-from app.memory import pegar_historico, salvar_historico
+from app.agent import Atendimento, agent
+from app.memory import pegar_historico, registrar_equipe, registrar_se_pausado, salvar_historico
 from app.ritmo import dividir_mensagens
 
 
@@ -25,9 +25,19 @@ def main() -> None:
                 print(f"Contato atual: {contato}")
             continue
 
+        if partes[0].lower() == "/equipe":
+            if len(partes) == 1:
+                print("Use /equipe <texto> ou /equipe 👍")
+            else:
+                registrar_equipe(contato, partes[1])
+            continue
+
+        if registrar_se_pausado(contato, [mensagem]):
+            continue
         historico = pegar_historico(contato)
-        resultado = agent.run_sync(mensagem, message_history=historico)
-        salvar_historico(contato, resultado.all_messages())
+        atendimento = Atendimento(contato)
+        resultado = agent.run_sync(mensagem, message_history=historico, deps=atendimento)
+        salvar_historico(contato, resultado.all_messages(output_tool_return_content=atendimento.aviso))
         for resposta in dividir_mensagens(resultado.output):
             print("Atendente:", resposta)
         uso = resultado.usage

@@ -1,16 +1,24 @@
 import asyncio
 import logging
 import re
+from collections import Counter
 from contextlib import asynccontextmanager
 from time import monotonic
 from weakref import WeakValueDictionary
 
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
+from pydantic_ai.messages import TextPart
 
-from app.agent import agent
+from app.agent import Atendimento, agent
 from app.config import BUFFER_SEGUNDOS
-from app.memory import pegar_historico, salvar_historico
+from app.memory import (
+    esta_pausado,
+    pegar_historico,
+    registrar_cliente,
+    registrar_equipe,
+    salvar_historico,
+)
 from app.whatsapp import (
     comecar_digitando,
     enviar_mensagem,
@@ -22,6 +30,7 @@ logger = logging.getLogger(__name__)
 Mensagem = str | asyncio.Task[str]
 _pendentes: dict[tuple[str, str], tuple[list[Mensagem], asyncio.TimerHandle]] = {}
 _travas: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+_equipe_aguardando: Counter[str] = Counter()
 _tarefas: set[asyncio.Task] = set()
 _markdown = MarkdownIt().enable(["strikethrough", "table"])
 
@@ -60,15 +69,37 @@ def enfileirar(contato: str, texto: Mensagem, sessao: str) -> None:
         temporizador.cancel()
 
     mensagens.append(texto)
+    pausado = esta_pausado(contato)
     temporizador = asyncio.get_running_loop().call_later(
-        BUFFER_SEGUNDOS, _fechar_lote, sessao, contato
+        0 if pausado else BUFFER_SEGUNDOS, _fechar_lote, sessao, contato, pausado
     )
     _pendentes[chave] = mensagens, temporizador
 
 
-def _fechar_lote(sessao: str, contato: str) -> None:
+async def receber_equipe(contato: str, texto: str, sessao: str) -> None:
+    # Mensagens anteriores ao joinha ficam no histórico, sem gerar resposta.
+    pendente = _pendentes.pop((sessao, contato), None)
+    if pendente:
+        pendente[1].cancel()
+    _equipe_aguardando[contato] += 1
+    try:
+        async with _travas.setdefault(contato, asyncio.Lock()):
+            if pendente:
+                registrar_cliente(contato, await _resolver(pendente[0]))
+            registrar_equipe(contato, texto)
+    finally:
+        _equipe_aguardando[contato] -= 1
+        if not _equipe_aguardando[contato]:
+            del _equipe_aguardando[contato]
+
+
+async def _resolver(lote: list[Mensagem]) -> list[str]:
+    return [item if isinstance(item, str) else await item for item in lote]
+
+
+def _fechar_lote(sessao: str, contato: str, pausado: bool) -> None:
     mensagens, _ = _pendentes.pop((sessao, contato))
-    tarefa = asyncio.create_task(_responder(contato, mensagens, sessao))
+    tarefa = asyncio.create_task(_responder(contato, mensagens, sessao, pausado))
     _tarefas.add(tarefa)
     tarefa.add_done_callback(_tarefas.discard)
 
@@ -89,30 +120,49 @@ async def _esperar_digitacao(mensagem: str, inicio: float) -> None:
         await asyncio.sleep(restante)
 
 
-async def _responder(contato: str, lote: list[Mensagem], sessao: str) -> None:
+async def _responder(contato: str, lote: list[Mensagem], sessao: str, pausado: bool = False) -> None:
     # A contagem do próximo lote pode correr enquanto a resposta anterior é enviada.
     async with _travas.setdefault(contato, asyncio.Lock()):
         try:
             # Mantém a ordem de chegada mesmo quando um áudio demora a transcrever.
-            partes = [item if isinstance(item, str) else await item for item in lote]
+            partes = await _resolver(lote)
+            if pausado or contato in _equipe_aguardando or esta_pausado(contato):
+                registrar_cliente(contato, partes)
+                return
             texto = "\n".join(filter(None, partes))
             if not texto:
                 return
             await marcar_como_lida(contato, sessao=sessao)
+            if contato in _equipe_aguardando:
+                registrar_cliente(contato, partes)
+                return
             historico = pegar_historico(contato)
             async with _digitando(contato, sessao) as inicio:
-                resultado = await agent.run(texto, message_history=historico)
+                atendimento = Atendimento(contato, sessao)
+                resultado = await agent.run(texto, message_history=historico, deps=atendimento)
+                historico = resultado.all_messages(output_tool_return_content=atendimento.aviso)
                 mensagens = dividir_mensagens(resultado.output)
                 if not mensagens:
                     return
-                await _esperar_digitacao(mensagens[0], inicio)
+                if atendimento.aviso:
+                    salvar_historico(contato, historico)
+                elif contato not in _equipe_aguardando:
+                    await _esperar_digitacao(mensagens[0], inicio)
 
+            if contato in _equipe_aguardando:
+                if not atendimento.aviso:
+                    registrar_cliente(contato, partes)
+                return
             await enviar_mensagem(contato, mensagens[0], sessao=sessao)
-            for mensagem in mensagens[1:]:
+            for indice, mensagem in enumerate(mensagens[1:], start=1):
                 async with _digitando(contato, sessao) as inicio:
                     await _esperar_digitacao(mensagem, inicio)
+                if contato in _equipe_aguardando:
+                    historico[-1].parts = [TextPart("\n\n".join(mensagens[:indice]))]
+                    break
                 await enviar_mensagem(contato, mensagem, sessao=sessao)
 
-            salvar_historico(contato, resultado.all_messages())
+            if not atendimento.aviso:
+                salvar_historico(contato, historico)
         except Exception:
             logger.exception("Falha ao processar mensagens do WhatsApp")

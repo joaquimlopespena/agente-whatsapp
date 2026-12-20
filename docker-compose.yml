@@ -9,7 +9,9 @@ services:
       MODELO_MIDIA: ${MODELO_MIDIA:-gpt-6-luna}
       WAHA_URL: http://waha:3000
       WAHA_API_KEY: ${WAHA_API_KEY}
+      NUMERO_RESPONSAVEL: ${NUMERO_RESPONSAVEL:-}
       BUFFER_SEGUNDOS: ${BUFFER_SEGUNDOS:-2}
+      PAUSA_MINUTOS: ${PAUSA_MINUTOS:-120}
     volumes:
       - ./historico:/app/historico
       - ./modelo-faq.csv:/app/modelo-faq.csv
@@ -43,7 +45,7 @@ services:
       WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME}
       WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
       WHATSAPP_HOOK_URL: http://host.docker.internal:8000/webhook
-      WHATSAPP_HOOK_EVENTS: message
+      WHATSAPP_HOOK_EVENTS: message.any
     volumes:
       - waha_sessions:/app/.sessions
 
