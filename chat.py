@@ -30,6 +30,8 @@ def main() -> None:
         salvar_historico(contato, resultado.all_messages())
         for resposta in dividir_mensagens(resultado.output):
             print("Atendente:", resposta)
+        uso = resultado.usage
+        print(f"Tokens de entrada: {uso.input_tokens} | Tokens de saída: {uso.output_tokens}")
 
 
 if __name__ == "__main__":

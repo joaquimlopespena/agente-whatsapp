@@ -5,12 +5,14 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       OPENAI_API_KEY: ${OPENAI_API_KEY}
+      FAQ_PLANILHA_URL: ${FAQ_PLANILHA_URL:-}
       MODELO_MIDIA: ${MODELO_MIDIA:-gpt-6-luna}
       WAHA_URL: http://waha:3000
       WAHA_API_KEY: ${WAHA_API_KEY}
       BUFFER_SEGUNDOS: ${BUFFER_SEGUNDOS:-2}
     volumes:
       - ./historico:/app/historico
+      - ./modelo-faq.csv:/app/modelo-faq.csv
     develop:
       watch:
         - action: sync+restart

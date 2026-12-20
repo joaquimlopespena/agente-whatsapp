@@ -1,0 +1,21 @@
+categoria,pergunta,resposta
+servicos,Quanto custa o corte?,Corte masculino: R$ 50.
+servicos,Quanto custa a barba?,Barba: R$ 35.
+servicos,Tem combo de corte e barba?,Combo corte + barba: R$ 75.
+horario,Qual o horário de funcionamento?,"Terça a sábado, das 9h às 19h."
+local,Onde fica a barbearia?,"Rua das Flores, 123, Centro."
+pagamento,Vocês aceitam Pix?,"Sim, aceitamos Pix."
+local,Tem estacionamento?,Não temos estacionamento próprio. Tem vaga na rua e um estacionamento pago na esquina.
+servicos,Vocês fazem sobrancelha?,Sim. Sobrancelha na navalha: R$ 15.
+servicos,Fazem corte infantil?,"Sim, pra crianças a partir de 4 anos: R$ 40."
+servicos,Fazem pigmentação de barba?,Sim. Pigmentação de barba: R$ 40.
+servicos,Quanto tempo demora?,"O corte leva uns 40 minutos. O combo corte + barba, cerca de 1 hora."
+horario,Abre domingo ou segunda?,Não. Domingo e segunda a barbearia fica fechada.
+horario,Abre em feriado?,Não. Em feriado a barbearia fica fechada.
+pagamento,Aceita cartão?,"Sim, débito e crédito. No crédito, só à vista."
+pagamento,Aceita dinheiro?,Sim.
+agendamento,Como faço pra marcar?,Pelo WhatsApp. O cliente diz o dia e o horário que prefere e a equipe confirma.
+agendamento,Atende sem hora marcada?,"Atende se tiver horário livre, mas o ideal é marcar antes."
+agendamento,Qual a tolerância de atraso?,"10 minutos. Depois disso, o horário pode ser remarcado."
+agendamento,Como cancelo ou remarco?,"Pelo WhatsApp, avisando com pelo menos 2 horas de antecedência."
+produtos,Vocês vendem produtos?,Sim: pomada e óleo pra barba. Os preços ficam no balcão.
